@@ -205,9 +205,17 @@
                 (make-check-info 'exn exn))
                (lambda () (fail-check))))])
         (thunk))
-      (with-default-check-info*
-       (list (make-check-message "No exception raised"))
-       (lambda () (fail-check))))))
+      ;; Keep the reason for the failure even if the user supplied a message.
+      (let ([user-message (check-info-ref 'message)])
+        (if (and user-message (string? (check-info-value user-message)))
+            (with-check-info*
+             (list (make-check-message
+                    (string-append "No exception raised: "
+                                   (check-info-value user-message))))
+             (lambda () (fail-check)))
+            (with-default-check-info*
+             (list (make-check-message "No exception raised"))
+             (lambda () (fail-check))))))))
 
 (define-check (check-not-exn thunk)
   (raise-error-if-not-thunk 'check-not-exn thunk)
