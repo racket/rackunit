@@ -38,7 +38,9 @@
          rackunit/private/test-suite
          (only-in rackunit/log test-log-enabled?)
          (only-in rackunit/text-ui run-tests)
-         (only-in rackunit/private/check-info current-check-info))
+         (only-in rackunit/private/check-info
+                  check-info-ref
+                  current-check-info))
 
 (define (make-failure-test name pred . args)
   (test-case
@@ -402,6 +404,36 @@
       (check-exn exn? (lambda () (= 1 1)))
       (raise-sample-arity-error)))
    
+  ;; When check-exn fails, its failure message must say why it failed, even
+  ;; if the user supplied a message.
+  (define (check-exn-failure-message thunk . message)
+    (define case
+      (delay-test
+       (test-case "check-exn"
+         (apply check-exn #rx"ZZZZZ" thunk message))))
+    (define result (test-failure-result (car (run-test case))))
+    (check-info-value
+     (check-info-ref (exn:test:check-stack result) 'message)))
+
+  (test-case
+      "check-exn no exception raised"
+    (check-equal? (check-exn-failure-message (lambda () 1))
+                  "No exception raised"))
+  (test-case
+      "check-exn no exception raised, with user message"
+    (check-equal? (check-exn-failure-message (lambda () 1) "no state")
+                  "No exception raised: no state"))
+  (test-case
+      "check-exn no exception raised, non-string message info is kept"
+    (let* ([case (delay-test
+                  (test-case "check-exn"
+                    (with-check-info (['message (string-info "hello world")])
+                      (check-exn #rx"ZZZZZ" (lambda () 1)))))]
+           [result (test-failure-result (car (run-test case)))])
+      (check-equal? (check-info-value
+                     (check-info-ref (exn:test:check-stack result) 'message))
+                    (string-info "hello world"))))
+
   (test-case
       "check-not-exn captures exception information if one raised"
     (let* ([case (delay-test
